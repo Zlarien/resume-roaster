@@ -1,204 +1,47 @@
-# Resume Roaster (Version française)
+# Resume Roaster
 
-[🇬🇧 English version](./README.md)
+Déposez un CV (PDF, DOCX ou TXT) : un modèle de langage le critique sans ménagement et donne trois conseils concrets, en français.
 
-Dépose ton CV — obtiens un feedback IA brutal et honnête pour le faire ressortir.
+![Resume Roaster en mode démo : le bouton d'envoi, le message qui dit que l'API est indisponible, et la critique d'exemple](docs/screenshot.png)
 
-Starter prêt pour GitHub + Hugging Face Spaces (Docker), avec :
+[English version](README.md) · [API et mise en ligne](docs/deploy.md)
 
-- upload de CV (PDF / DOCX / TXT)
-- extraction de texte côté backend
-- abstraction de provider LLM (`groq`, `huggingface` ou `openai`)
-- mode démo fallback dans l’UI
-- variante frontend statique (`public/index.static.html`) pour hébergement séparé
-
-## 1) Stack
-
-- Node.js 18+
-- Express + Multer
-- `pdf-parse` pour PDF
-- `mammoth` pour DOCX
-- Groq Chat Completions, Hugging Face Inference API ou OpenAI Chat Completions
-
-## 2) Démarrage rapide (local)
+## Essayer
 
 ```bash
-npm install
-cp .env.example .env
-```
-
-Ensuite, édite `.env` avec ton provider et ta clé API.
-
-```bash
+git clone https://github.com/Zlarien/resume-roaster.git
+cd resume-roaster && npm install
 npm start
 ```
 
-Ouvre : `http://localhost:7860`
+Ouvrez `http://localhost:7860`. Sans clé, la page montre une critique d'exemple marquée `[Mode démo]` : le fichier n'est pas analysé.
 
-## 3) Variables d’environnement
+Pour une vraie analyse, donnez une clé Groq avant `npm start`.
 
-Voir `.env.example`.
-
-Minimum requis :
-
-- Si `LLM_PROVIDER=groq` :
-  - `GROQ_API_KEY`
-  - `GROQ_MODEL` optionnel (défaut: `llama-3.3-70b-versatile`)
-- Si `LLM_PROVIDER=huggingface` :
-  - `HF_API_KEY`
-  - `HF_MODEL` optionnel
-- Si `LLM_PROVIDER=openai` :
-  - `OPENAI_API_KEY`
-  - `OPENAI_MODEL` optionnel
-
-Endpoint Groq utilisé par le backend :
-
-- `POST https://api.groq.com/openai/v1/chat/completions`
-
-## 4) Contrat API
-
-### `POST /api/roast`
-
-`multipart/form-data`
-
-- `resume` : fichier (PDF, DOCX, TXT)
-- `systemInstruction` : accepté, mais le backend impose le prompt système serveur pour la sécurité
-
-Réponse succès :
-
-```json
-{
-  "feedback": "...",
-  "meta": {
-    "provider": "huggingface",
-    "model": "meta-llama/Llama-3.1-8B-Instruct"
-  }
-}
-```
-
-## 5) Déploiement Hugging Face Spaces (recommandé)
-
-Le repo est déjà configuré pour un **Docker Space** via le front-matter du README principal.
-
-### Étapes
-
-1. Crée un nouveau **Docker Space** sur Hugging Face.
-2. Push ce repository.
-3. Dans **Settings → Variables and secrets**, ajoute :
-   - `LLM_PROVIDER`
-   - `GROQ_API_KEY` (si provider Groq)
-   - `HF_API_KEY` ou `OPENAI_API_KEY`
-   - variables modèle optionnelles
-4. Le Space build et sert sur le port `7860`.
-
-## 6) Test local (provider Groq)
-
-Commandes exactes :
+Linux, macOS :
 
 ```bash
-cp .env.example .env
+export LLM_PROVIDER=groq GROQ_API_KEY=votre_cle
 ```
 
-Dans `.env`, mets :
+Windows PowerShell :
 
-```env
-LLM_PROVIDER=groq
-GROQ_API_KEY=ta_vraie_cle
-GROQ_MODEL=llama-3.3-70b-versatile
+```powershell
+$env:LLM_PROVIDER="groq"; $env:GROQ_API_KEY="votre_cle"
 ```
 
-Puis :
+## Comment ça marche
 
-```bash
-npm install
-npm run check
-npm start
-```
+[server.js](server.js) reçoit le fichier, en extrait le texte, garde les 12 000 premiers caractères et les envoie au modèle choisi : Groq, OpenAI ou Hugging Face. [index.html](index.html) affiche la réponse, ou la critique d'exemple si le serveur répond par une erreur.
 
-Dans un autre terminal :
+## Limites
 
-```bash
-curl http://localhost:7860/health
-```
+- Aucun test automatique ; `npm run check` ne vérifie que la syntaxe de `server.js`.
+- Groq (`openai/gpt-oss-120b`) et OpenAI (`gpt-6-luna`) n'ont pas été essayés avec une vraie clé.
+- Hugging Face : l'adresse appelée ne répondait plus en décembre 2026.
+- Avec une clé, le texte du CV part chez le fournisseur choisi.
+- Un PDF scanné est refusé (pas de lecture d'image). Taille maximale : 6 Mo.
 
-Résultat attendu : JSON avec `"ok": true` et `"provider": "groq"`.
+## Contexte
 
-## 7) Relier à ton site perso
-
-3 options solides :
-
-1. **URL Space directe**
-   - Utiliser `https://<owner>-<space>.hf.space`.
-2. **Domaine custom sur Hugging Face (PRO)**
-   - Configurer domaine custom + CNAME DNS.
-3. **Reverse proxy (recommandé pour contrôle total)**
-   - Placer Nginx/Caddy/Cloudflare devant le Space/backend et router `/api/roast` depuis ton domaine principal.
-
-Pour un site statique qui appelle ton API :
-
-- définir `window.RESUME_ROASTER_API_BASE` côté frontend
-- définir `CORS_ORIGIN=https://ton-domaine.com` côté backend
-
-Flux recommandé :
-
-- `https://ton-domaine.com` (site)
-- `https://api.ton-domaine.com/api/roast` (proxy vers Space/backend)
-
-## 8) Option frontend statique
-
-Si tu héberges le frontend séparément (GitHub Pages / hébergement statique), utilise :
-
-- `public/index.static.html`
-
-Avant le script, définis l’URL d’API :
-
-```html
-<script>
-  window.RESUME_ROASTER_API_BASE = "https://ton-api.com";
-</script>
-```
-
-La page appellera ensuite `https://ton-api.com/api/roast`.
-
-Pense à régler `CORS_ORIGIN` côté backend.
-
-## 9) Notes sécurité
-
-- Ne jamais commit `.env`
-- Garder les clés API uniquement en variables d’environnement/secrets
-- Garder le prompt système authoritative côté serveur
-- Limiter la taille upload via `MAX_FILE_SIZE_MB`
-
-## 10) Structure du projet
-
-```
-.
-├── index.html                # UI principale servie par Express
-├── public/
-│   └── index.static.html     # Variante frontend statique
-├── server.js                 # API + extraction + logique provider
-├── package.json
-├── .env.example
-├── .gitignore
-├── Dockerfile
-├── README.md
-└── README.fr.md
-```
-
-## 11) Résolution des problèmes
-
-- `HF_API_KEY is missing in environment.`
-  - ajoute la clé dans `.env` ou dans les secrets HF Space
-- `GROQ_API_KEY is missing in environment.`
-  - ajoute la clé Groq dans `.env` ou dans les secrets HF Space
-- `Could not extract readable text`
-  - essaie un PDF/DOCX textuel (les scans image nécessitent de l’OCR)
-- `API error (4xx/5xx)` côté frontend
-  - vérifie les logs backend et les credentials/provider/model
-
-## 12) Checklist qualité
-
-- `npm run check` passe
-- `GET /health` répond `{ "ok": true, ... }`
-- `.env` n’est pas commité (protégé par `.gitignore`)
-- `package-lock.json` est versionné pour des installs reproductibles
+Projet personnel, écrit en mars et avril 2026. Un agent de code a été utilisé (voir les coauteurs des commits).

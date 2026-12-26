@@ -15,7 +15,7 @@ const SYSTEM_PROMPT =
   "Tu es un recruteur de la Silicon Valley extrêmement cynique et pressé. Analyse ce CV et fais une critique brutale et sarcastique. Ne prends pas de gants, mais donne 3 conseils concrets pour que ce candidat survive au premier tri.";
 
 const PORT = Number(process.env.PORT || 7860);
-const LLM_PROVIDER = (process.env.LLM_PROVIDER || "huggingface").toLowerCase();
+const LLM_PROVIDER = (process.env.LLM_PROVIDER || "groq").toLowerCase();
 const MAX_FILE_SIZE_MB = Number(process.env.MAX_FILE_SIZE_MB || 6);
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const MAX_RESUME_CHARS = 12000;
@@ -64,9 +64,9 @@ app.post("/api/roast", upload.single("resume"), async (req, res) => {
         provider: LLM_PROVIDER,
         model:
           LLM_PROVIDER === "openai"
-            ? process.env.OPENAI_MODEL || "gpt-4o-mini"
+            ? process.env.OPENAI_MODEL || "gpt-6-luna"
             : LLM_PROVIDER === "groq"
-            ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
+            ? process.env.GROQ_MODEL || "openai/gpt-oss-120b"
             : process.env.HF_MODEL || "meta-llama/Llama-3.1-8B-Instruct",
       },
     });
@@ -156,7 +156,7 @@ async function generateWithOpenAI(resumeText, systemPrompt) {
   }
 
   const baseUrl = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1";
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const model = process.env.OPENAI_MODEL || "gpt-6-luna";
 
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -166,7 +166,6 @@ async function generateWithOpenAI(resumeText, systemPrompt) {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.9,
       messages: [
         {
           role: "system",
@@ -260,7 +259,7 @@ async function generateWithGroq(resumeText, systemPrompt) {
     throw new Error("GROQ_API_KEY is missing in environment.");
   }
 
-  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
